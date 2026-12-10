@@ -1,0 +1,167 @@
+# Local development stack. Usage: cp .env.example .env  (fill values)  ->  docker compose up -d
+# All ports bind to 127.0.0.1 only.
+
+name: lorevault
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: lorevault-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_SUPERUSER}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      APP_DB_USER: ${APP_DB_USER}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      KEYCLOAK_DB_USER: ${KEYCLOAK_DB_USER}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    container_name: lorevault-keycloak
+    restart: unless-stopped
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+      KC_DB_SCHEMA: keycloak
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USER}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      # Browser-facing URL = token issuer. Containers reach Keycloak at http://keycloak:8080;
+      # dynamic backchannel lets them fetch keys there while tokens keep the localhost issuer.
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_PORT:-8180}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD}
+      # Placeholders resolved inside docker/keycloak/lorevault-realm.json
+      LOREVAULT_ADMIN_USERNAME: ${LOREVAULT_ADMIN_USERNAME}
+      LOREVAULT_ADMIN_EMAIL: ${LOREVAULT_ADMIN_EMAIL}
+      LOREVAULT_ADMIN_PASSWORD: ${LOREVAULT_ADMIN_PASSWORD}
+      LOREVAULT_HANGFIRE_CLIENT_SECRET: ${LOREVAULT_HANGFIRE_CLIENT_SECRET}
+      LOREVAULT_API_PUBLIC_URL: http://localhost:${API_PORT:-8080}
+    volumes:
+      - ./docker/keycloak:/opt/keycloak/data/import:ro
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-8180}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # Image has no curl: raw HTTP over bash /dev/tcp to the management port.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  seq:
+    image: datalust/seq:2025.2
+    container_name: lorevault-seq
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      # Local single-user dev instance, bound to 127.0.0.1 only.
+      SEQ_FIRSTRUN_NOAUTHENTICATION: "true"
+    volumes:
+      - seq-data:/data
+    ports:
+      - "127.0.0.1:${SEQ_PORT:-5341}:80"
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: lorevault-ollama
+    restart: unless-stopped
+    environment:
+      # LLM + embedding model resident together (fits 8 GB VRAM).
+      OLLAMA_MAX_LOADED_MODELS: "2"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_KEEP_ALIVE: "30m"
+    volumes:
+      - ollama-data:/root/.ollama
+    ports:
+      - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"
+    # NVIDIA GPU. Without an NVIDIA GPU remove this block (CPU inference, slow).
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # One-shot: downloads the models into the ollama volume (no-op when present).
+  ollama-pull:
+    image: ollama/ollama:latest
+    container_name: lorevault-ollama-pull
+    restart: "no"
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      LLM_MODEL: ${LLM_MODEL}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL}
+    entrypoint: ["/bin/sh", "-c", "ollama pull \"$$LLM_MODEL\" && ollama pull \"$$EMBEDDING_MODEL\""]
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      dockerfile: src/Lorevault/Dockerfile
+    image: lorevault-api:dev
+    container_name: lorevault-api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__Lorevault: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${APP_DB_USER};Password=${APP_DB_PASSWORD}
+      Keycloak__Authority: http://keycloak:8080/realms/lorevault
+      Keycloak__PublicIssuer: http://localhost:${KEYCLOAK_PORT:-8180}/realms/lorevault
+      Keycloak__Audience: lorevault-api
+      Keycloak__HangfireClientId: lorevault-hangfire
+      Keycloak__HangfireClientSecret: ${LOREVAULT_HANGFIRE_CLIENT_SECRET}
+      Seq__ServerUrl: http://seq:80
+      Ollama__BaseUrl: http://ollama:11434
+      Ollama__ChatModel: ${LLM_MODEL}
+      Ollama__EmbeddingModel: ${EMBEDDING_MODEL}
+      Aws__Region: ${AWS_REGION}
+      Aws__BucketName: ${LOREVAULT_S3_BUCKET}
+      Aws__EventsTableName: ${LOREVAULT_EVENTS_TABLE}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_REGION: ${AWS_REGION}
+      Upload__MaxBytes: ${MAX_UPLOAD_BYTES}
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+      seq:
+        condition: service_started
+
+  # web (Angular + nginx) is added with the frontend step.
+
+volumes:
+  postgres-data:
+  seq-data:
+  ollama-data:
