@@ -1,29 +1,24 @@
-# See https://aka.ms/customizecontainer to learn how to customize your debug container and how Visual Studio uses this Dockerfile to build your images for faster debugging.
+# Build context: repo root  ->  docker build -f src/Lorevault/Dockerfile .
 
-# This stage is used when running from VS in fast mode (Default for Debug configuration)
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
 USER $APP_UID
 WORKDIR /app
 EXPOSE 8080
-EXPOSE 8081
 
-
-# This stage is used to build the service project
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /source
-COPY ["src/Lorevault/Lorevault.csproj","src/Lorevault/"]
-RUN dotnet restore "./src/Lorevault/Lorevault.csproj"
-COPY . .
-WORKDIR "/source/src/Lorevault"
-RUN dotnet build "./Lorevault.csproj" -c $BUILD_CONFIGURATION -o /app/build
+COPY ["global.json", "Directory.Build.props", "Directory.Packages.props", ".editorconfig", "./"]
+COPY ["src/Lorevault/Lorevault.csproj", "src/Lorevault/"]
+RUN dotnet restore "src/Lorevault/Lorevault.csproj"
+COPY src/Lorevault/ src/Lorevault/
+WORKDIR /source/src/Lorevault
+RUN dotnet build "Lorevault.csproj" -c $BUILD_CONFIGURATION -o /app/build --no-restore
 
-# This stage is used to publish the service project to be copied to the final stage
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
-RUN dotnet publish "./Lorevault.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
+RUN dotnet publish "Lorevault.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false --no-restore
 
-# This stage is used in production or when running from VS in regular mode (Default when not using the Debug configuration)
 FROM base AS final
 WORKDIR /app
 COPY --from=publish /app/publish .

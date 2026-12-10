@@ -1,6 +1,5 @@
 @Lorevault_HostAddress = http://localhost:5156
 
-GET {{Lorevault_HostAddress}}/weatherforecast/
-Accept: application/json
+GET {{Lorevault_HostAddress}}/health
 
 ###
