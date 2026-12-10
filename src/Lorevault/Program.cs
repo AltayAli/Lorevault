@@ -1,21 +1,30 @@
+using Lorevault.Features.Account;
+using Lorevault.Infrastructure;
+using Lorevault.Infrastructure.Health;
+using Lorevault.Infrastructure.Logging;
+using Lorevault.Infrastructure.Web;
+
 var builder = WebApplication.CreateBuilder(args);
 
+builder.AddLorevaultLogging();
+builder.Services.AddLorevaultInfrastructure(builder.Configuration);
 builder.Services.AddOpenApi();
-builder.Services.AddProblemDetails();
-builder.Services.AddHealthChecks();
 
 var app = builder.Build();
 
+app.UseLorevaultRequestLogging();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseCors(WebClientCors.PolicyName);
+app.UseAuthentication();
+app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
 }
 
-app.MapHealthChecks("/health");
-
-// Feature slices register here: app.MapXxxEndpoints();
+app.MapLorevaultHealthChecks();
+app.MapAccountEndpoints();
 
 await app.RunAsync();

@@ -1,0 +1,126 @@
+using Lorevault.Infrastructure.Auth;
+using Lorevault.Infrastructure.Ollama;
+using Lorevault.Infrastructure.Persistence;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+namespace Lorevault.Tests.Unit;
+
+public sealed class OptionsValidationTests
+{
+    private static readonly Dictionary<string, string?> ValidSettings = new()
+    {
+        ["Keycloak:Authority"] = "http://keycloak:8080/realms/lorevault",
+        ["Keycloak:PublicIssuer"] = "http://localhost:8180/realms/lorevault/",
+        ["Keycloak:Audience"] = "lorevault-api",
+        ["Keycloak:RequireHttpsMetadata"] = "false",
+        ["Ollama:BaseUrl"] = "http://ollama:11434",
+        ["Ollama:ChatModel"] = "qwen2.5:7b",
+        ["Ollama:EmbeddingModel"] = "bge-m3",
+    };
+
+    private static ServiceProvider Build(Action<Dictionary<string, string?>>? change = null)
+    {
+        var settings = new Dictionary<string, string?>(ValidSettings);
+        change?.Invoke(settings);
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+
+        return new ServiceCollection()
+            .AddKeycloakAuth(configuration)
+            .AddLorevaultOllama(configuration)
+            .BuildServiceProvider();
+    }
+
+    [Fact]
+    public void Valid_settings_bind()
+    {
+        using var provider = Build();
+
+        var keycloak = provider.GetRequiredService<IOptions<KeycloakOptions>>().Value;
+        var ollama = provider.GetRequiredService<IOptions<OllamaOptions>>().Value;
+
+        keycloak.ValidIssuer.Should().Be("http://localhost:8180/realms/lorevault");
+        keycloak.RequireHttpsMetadata.Should().BeFalse();
+        ollama.RequestTimeout.Should().Be(TimeSpan.FromMinutes(5));
+    }
+
+    [Fact]
+    public void ValidIssuer_falls_back_to_authority()
+    {
+        using var provider = Build(s => s.Remove("Keycloak:PublicIssuer"));
+
+        provider.GetRequiredService<IOptions<KeycloakOptions>>().Value.ValidIssuer
+            .Should().Be("http://keycloak:8080/realms/lorevault");
+    }
+
+    [Theory]
+    [InlineData("Keycloak:Authority")]
+    [InlineData("Keycloak:Audience")]
+    public void Missing_keycloak_setting_fails_validation(string key)
+    {
+        using var provider = Build(s => s.Remove(key));
+
+        var act = () => provider.GetRequiredService<IOptions<KeycloakOptions>>().Value;
+
+        act.Should().Throw<OptionsValidationException>();
+    }
+
+    [Fact]
+    public void Http_authority_fails_validation_when_https_metadata_is_required()
+    {
+        using var provider = Build(s => s.Remove("Keycloak:RequireHttpsMetadata"));
+
+        var act = () => provider.GetRequiredService<IOptions<KeycloakOptions>>().Value;
+
+        act.Should().Throw<OptionsValidationException>().WithMessage("*RequireHttpsMetadata*");
+    }
+
+    [Fact]
+    public void Https_authority_passes_with_https_metadata_required()
+    {
+        using var provider = Build(s =>
+        {
+            s.Remove("Keycloak:RequireHttpsMetadata");
+            s["Keycloak:Authority"] = "https://keycloak.example.test/realms/lorevault";
+        });
+
+        provider.GetRequiredService<IOptions<KeycloakOptions>>().Value.RequireHttpsMetadata.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("Keycloak:Authority", "keycloak:8080")]
+    [InlineData("Keycloak:PublicIssuer", "/realms/lorevault")]
+    public void Non_http_keycloak_urls_fail_validation(string key, string value)
+    {
+        using var provider = Build(s => s[key] = value);
+
+        var act = () => provider.GetRequiredService<IOptions<KeycloakOptions>>().Value;
+
+        act.Should().Throw<OptionsValidationException>();
+    }
+
+    [Theory]
+    [InlineData("Ollama:BaseUrl", null)]
+    [InlineData("Ollama:ChatModel", "")]
+    [InlineData("Ollama:EmbeddingModel", null)]
+    [InlineData("Ollama:RequestTimeout", "00:00:01")]
+    public void Invalid_ollama_setting_fails_validation(string key, string? value)
+    {
+        using var provider = Build(s => s[key] = value);
+
+        var act = () => provider.GetRequiredService<IOptions<OllamaOptions>>().Value;
+
+        act.Should().Throw<OptionsValidationException>();
+    }
+
+    [Fact]
+    public void Missing_connection_string_fails_fast()
+    {
+        var configuration = new ConfigurationBuilder().Build();
+
+        var act = () => new ServiceCollection().AddLorevaultPersistence(configuration);
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*ConnectionStrings:Lorevault*");
+    }
+}

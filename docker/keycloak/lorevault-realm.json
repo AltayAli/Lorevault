@@ -123,6 +123,8 @@
     {
       "username": "${LOREVAULT_ADMIN_USERNAME}",
       "email": "${LOREVAULT_ADMIN_EMAIL}",
+      "firstName": "Lorevault",
+      "lastName": "Admin",
       "emailVerified": true,
       "enabled": true,
       "credentials": [

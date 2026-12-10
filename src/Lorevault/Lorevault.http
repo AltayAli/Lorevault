@@ -1,5 +1,13 @@
-@Lorevault_HostAddress = http://localhost:5156
+@Lorevault_HostAddress = http://localhost:8080
+# Paste an access token from the SPA / Keycloak (lorevault-web client) here:
+@token = paste-access-token
 
-GET {{Lorevault_HostAddress}}/health
+### Liveness (no dependencies)
+GET {{Lorevault_HostAddress}}/health/live
 
-###
+### Readiness (Postgres + Ollama models)
+GET {{Lorevault_HostAddress}}/health/ready
+
+### Current user (requires realm role "user")
+GET {{Lorevault_HostAddress}}/api/me
+Authorization: Bearer {{token}}

@@ -27,3 +27,7 @@ dotnet_diagnostic.CA2016.severity = warning
 [tests/**.cs]
 # Test names use Method_condition_result style
 dotnet_diagnostic.CA1707.severity = none
+
+# EF Core migrations are tool-generated
+[src/Lorevault/Infrastructure/Persistence/Migrations/**.cs]
+generated_code = true

@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Superseded PR runs are cancelled; pushes to main always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-test:
+    name: Build & test (.NET)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore Lorevault.slnx
+
+      - name: Build
+        run: dotnet build Lorevault.slnx --configuration Release --no-restore
+
+      - name: Check dotnet-ef tool matches EF Core package version
+        run: |
+          tool=$(grep -A1 '"dotnet-ef"' dotnet-tools.json | grep -oP '"version": "\K[^"]+')
+          pkg=$(grep -oP 'Include="Microsoft.EntityFrameworkCore.Design" Version="\K[^"]+' Directory.Packages.props)
+          echo "dotnet-ef=$tool EFCore.Design=$pkg"
+          test "$tool" = "$pkg"
+
+      - name: Check EF model has no pending changes
+        run: |
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/Lorevault --configuration Release --no-build
+
+      # Integration tests start a pgvector container via Testcontainers (Docker is preinstalled on the runner).
+      - name: Test
+        run: >
+          dotnet test --solution Lorevault.slnx --configuration Release --no-build
+          --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: '**/TestResults/**/coverage.cobertura.xml'
+          if-no-files-found: ignore
+
+  docker-image:
+    name: Build API image
+    needs: build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: docker build --file src/Lorevault/Dockerfile --tag lorevault-api:ci .
