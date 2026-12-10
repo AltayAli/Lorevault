@@ -424,3 +424,9 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# Lorevault
+infra/
+CLAUDE.md
+.env
+!.env.example
