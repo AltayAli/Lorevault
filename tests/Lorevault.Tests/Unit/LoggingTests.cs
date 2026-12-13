@@ -25,6 +25,26 @@ public sealed class LoggingTests
         LoggingExtensions.GetRequestLogLevel(http, 1, exception: null).Should().Be(expected);
     }
 
+    [Theory]
+    [InlineData("GET", "/hangfire", 200, LogEventLevel.Debug)]
+    [InlineData("GET", "/hangfire/js1825.js", 200, LogEventLevel.Debug)]
+    [InlineData("POST", "/hangfire/stats", 200, LogEventLevel.Debug)]
+    [InlineData("GET", "/hangfire", 302, LogEventLevel.Debug)]
+    [InlineData("GET", "/hangfire", 403, LogEventLevel.Information)]
+    [InlineData("POST", "/hangfire/jobs/actions/requeue", 204, LogEventLevel.Information)]
+    [InlineData("POST", "/hangfire/signin-oidc", 302, LogEventLevel.Information)]
+    [InlineData("POST", "/hangfire/stats", 500, LogEventLevel.Error)]
+    public void Request_log_level_demotes_dashboard_views_and_polling_but_not_admin_actions(
+        string method, string path, int status, LogEventLevel expected)
+    {
+        var http = new DefaultHttpContext();
+        http.Request.Method = method;
+        http.Request.Path = path;
+        http.Response.StatusCode = status;
+
+        LoggingExtensions.GetRequestLogLevel(http, 1, exception: null).Should().Be(expected);
+    }
+
     [Fact]
     public void Request_log_level_is_error_when_an_exception_escaped()
     {

@@ -1,8 +1,10 @@
 using Amazon;
 using Amazon.DynamoDBv2;
 using Amazon.S3;
+using Lorevault.Features.Admin.HangfireDashboard;
 using Lorevault.Infrastructure.Auth;
 using Lorevault.Infrastructure.Aws;
+using Lorevault.Infrastructure.Jobs;
 using Lorevault.Infrastructure.Ollama;
 using Lorevault.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
@@ -25,6 +27,9 @@ public sealed class OptionsValidationTests
         ["Aws:Region"] = "eu-north-1",
         ["Aws:BucketName"] = "lorevault-docs",
         ["Aws:EventsTableName"] = "lorevault-s3-events",
+        ["Keycloak:HangfireClientId"] = "lorevault-hangfire",
+        ["Keycloak:HangfireClientSecret"] = "0123456789abcdef-secret",
+        ["ConnectionStrings:Lorevault"] = "Host=localhost;Database=lorevault;Username=app;Password=unused",
     };
 
     private static ServiceProvider Build(Action<Dictionary<string, string?>>? change = null)
@@ -37,6 +42,8 @@ public sealed class OptionsValidationTests
             .AddKeycloakAuth(configuration)
             .AddLorevaultOllama(configuration)
             .AddLorevaultAws(configuration)
+            .AddLorevaultHangfire(configuration)
+            .AddHangfireDashboardAuth(configuration)
             .BuildServiceProvider();
     }
 
@@ -158,6 +165,57 @@ public sealed class OptionsValidationTests
         var act = () => provider.GetRequiredService<IOptions<AwsOptions>>().Value;
 
         act.Should().Throw<OptionsValidationException>();
+    }
+
+    [Fact]
+    public void Valid_hangfire_settings_bind_with_defaults()
+    {
+        using var provider = Build();
+
+        var hangfire = provider.GetRequiredService<IOptions<HangfireOptions>>().Value;
+        var dashboard = provider.GetRequiredService<IOptions<HangfireDashboardOptions>>().Value;
+
+        hangfire.WorkerCount.Should().Be(2);
+        hangfire.QueuePollInterval.Should().Be(TimeSpan.FromSeconds(15));
+        dashboard.HangfireClientId.Should().Be("lorevault-hangfire");
+    }
+
+    [Theory]
+    [InlineData("Hangfire:WorkerCount", "0")]
+    [InlineData("Hangfire:WorkerCount", "17")]
+    [InlineData("Hangfire:QueuePollInterval", "00:00:00")]
+    [InlineData("Hangfire:QueuePollInterval", "01:00:00")]
+    public void Invalid_hangfire_setting_fails_validation(string key, string value)
+    {
+        using var provider = Build(s => s[key] = value);
+
+        var act = () => provider.GetRequiredService<IOptions<HangfireOptions>>().Value;
+
+        act.Should().Throw<OptionsValidationException>();
+    }
+
+    [Theory]
+    [InlineData("Keycloak:HangfireClientId", null)]
+    [InlineData("Keycloak:HangfireClientSecret", null)]
+    [InlineData("Keycloak:HangfireClientSecret", "too-short")]
+    [InlineData("Keycloak:HangfireClientSecret", "change-me-generate-a-long-random-value")]
+    public void Invalid_dashboard_client_setting_fails_validation(string key, string? value)
+    {
+        using var provider = Build(s => s[key] = value);
+
+        var act = () => provider.GetRequiredService<IOptions<HangfireDashboardOptions>>().Value;
+
+        act.Should().Throw<OptionsValidationException>();
+    }
+
+    [Fact]
+    public void Hangfire_without_connection_string_fails_fast()
+    {
+        var configuration = new ConfigurationBuilder().Build();
+
+        var act = () => new ServiceCollection().AddLorevaultHangfire(configuration);
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*ConnectionStrings:Lorevault*");
     }
 
     [Fact]

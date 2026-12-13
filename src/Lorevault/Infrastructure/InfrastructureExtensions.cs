@@ -1,6 +1,7 @@
 using Lorevault.Infrastructure.Auth;
 using Lorevault.Infrastructure.Aws;
 using Lorevault.Infrastructure.Health;
+using Lorevault.Infrastructure.Jobs;
 using Lorevault.Infrastructure.Logging;
 using Lorevault.Infrastructure.Ollama;
 using Lorevault.Infrastructure.Persistence;
@@ -27,6 +28,7 @@ internal static class InfrastructureExtensions
             .AddLorevaultPersistence(configuration)
             .AddLorevaultOllama(configuration)
             .AddLorevaultAws(configuration)
+            .AddLorevaultHangfire(configuration)
             .AddLorevaultHealthChecks()
             .AddWebClientCors(configuration);
     }

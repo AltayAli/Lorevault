@@ -8,6 +8,11 @@ internal static class LoggingExtensions
 {
     private const string HealthPathPrefix = "/health";
 
+    private const string DashboardPathPrefix = "/hangfire";
+
+    /// <summary>The open Hangfire dashboard POSTs here every few seconds.</summary>
+    private const string DashboardStatsPath = "/hangfire/stats";
+
     public static WebApplicationBuilder AddLorevaultLogging(this WebApplicationBuilder builder)
     {
         builder.Services.AddOptions<SeqOptions>()
@@ -48,7 +53,7 @@ internal static class LoggingExtensions
 
     /// <summary>
     /// Health probes: success → Verbose (no Seq flood), failure → Warning (an unhealthy dependency is
-    /// reported once per probe, not as an application error). Everything else: 5xx/exception → Error.
+    /// reported once per probe, not as an application error). Successful dashboard views/polling → Debug. Everything else: 5xx/exception → Error.
     /// </summary>
     internal static LogEventLevel GetRequestLogLevel(HttpContext http, double elapsedMs, Exception? exception)
     {
@@ -63,6 +68,20 @@ internal static class LoggingExtensions
             return status < StatusCodes.Status400BadRequest ? LogEventLevel.Verbose : LogEventLevel.Warning;
         }
 
+        if (status < StatusCodes.Status400BadRequest && IsDashboardNoise(http.Request))
+        {
+            return LogEventLevel.Debug;
+        }
+
         return status >= StatusCodes.Status500InternalServerError ? LogEventLevel.Error : LogEventLevel.Information;
     }
+
+    /// <summary>
+    /// Dashboard page views, assets and stats polling. Dashboard actions (retry, delete, requeue) and the
+    /// login callback are POSTs and stay at Information: admin actions must remain visible.
+    /// </summary>
+    private static bool IsDashboardNoise(HttpRequest request) =>
+        request.Path.StartsWithSegments(DashboardPathPrefix, StringComparison.OrdinalIgnoreCase)
+        && (HttpMethods.IsGet(request.Method)
+            || (HttpMethods.IsPost(request.Method) && request.Path.Equals(DashboardStatsPath, StringComparison.OrdinalIgnoreCase)));
 }

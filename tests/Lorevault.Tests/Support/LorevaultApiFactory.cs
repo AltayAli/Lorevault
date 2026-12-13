@@ -1,7 +1,9 @@
 using System.Net;
 using Amazon.S3;
+using Lorevault.Features.Admin.HangfireDashboard;
 using Lorevault.Infrastructure.Ollama;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -20,6 +22,8 @@ public sealed class LorevaultApiFactory : WebApplicationFactory<Program>, IAsync
 {
     public const string ChatModel = "qwen2.5:7b";
     public const string EmbeddingModel = "bge-m3";
+    public const string HangfireClientId = "lorevault-hangfire";
+    public const string KeycloakAuthorizeEndpoint = "http://localhost:8180/realms/lorevault/protocol/openid-connect/auth";
 
     private readonly PostgreSqlContainer postgres = new PostgreSqlBuilder("pgvector/pgvector:pg17")
         .WithDatabase("lorevault")
@@ -55,6 +59,9 @@ public sealed class LorevaultApiFactory : WebApplicationFactory<Program>, IAsync
         builder.UseSetting("Aws:Region", "eu-north-1");
         builder.UseSetting("Aws:BucketName", FakeS3.Bucket);
         builder.UseSetting("Aws:EventsTableName", "lorevault-s3-events");
+        builder.UseSetting("Keycloak:HangfireClientId", HangfireClientId);
+        builder.UseSetting("Keycloak:HangfireClientSecret", "test-hangfire-client-secret");
+        builder.UseSetting("Hangfire:QueuePollInterval", "00:00:00.200");
         builder.UseSetting("Serilog:MinimumLevel:Default", "Warning");
 
         builder.ConfigureTestServices(services =>
@@ -72,6 +79,18 @@ public sealed class LorevaultApiFactory : WebApplicationFactory<Program>, IAsync
                 configuration.SigningKeys.Add(TestJwt.SigningKey);
                 options.Configuration = configuration;
                 // The framework post-configure already created a metadata-fetching manager, which wins over Configuration.
+                options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(configuration);
+            });
+
+            // Dashboard login: no discovery request; only the browser-facing authorize endpoint is needed to challenge.
+            services.PostConfigure<OpenIdConnectOptions>(HangfireDashboardEndpoints.OidcScheme, options =>
+            {
+                var configuration = new OpenIdConnectConfiguration
+                {
+                    Issuer = TestJwt.Issuer,
+                    AuthorizationEndpoint = KeycloakAuthorizeEndpoint,
+                };
+                options.Configuration = configuration;
                 options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(configuration);
             });
         });
