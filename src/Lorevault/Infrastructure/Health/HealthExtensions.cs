@@ -1,3 +1,4 @@
+using Lorevault.Infrastructure.Aws;
 using Lorevault.Infrastructure.Ollama;
 using Lorevault.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -14,12 +15,13 @@ internal static class HealthExtensions
     {
         services.AddHealthChecks()
             .AddDbContextCheck<LorevaultDbContext>("postgres", tags: [ReadyTag])
-            .AddCheck<OllamaHealthCheck>("ollama", tags: [ReadyTag]);
+            .AddCheck<OllamaHealthCheck>("ollama", tags: [ReadyTag])
+            .AddCheck<S3HealthCheck>("s3", tags: [ReadyTag]);
         return services;
     }
 
     /// <summary>
-    /// live: process is up (no dependency checks). ready: Postgres + Ollama usable.
+    /// live: process is up (no dependency checks). ready: Postgres + Ollama + S3 usable.
     /// Both anonymous; responses carry only status text, no exception details.
     /// </summary>
     public static IEndpointRouteBuilder MapLorevaultHealthChecks(this IEndpointRouteBuilder endpoints)

@@ -147,6 +147,10 @@ services:
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
       AWS_REGION: ${AWS_REGION}
       Upload__MaxBytes: ${MAX_UPLOAD_BYTES}
+      # Persisted key ring: Hangfire dashboard login cookie survives container restarts.
+      DataProtection__KeysPath: /var/lib/lorevault/dp-keys
+    volumes:
+      - api-dp-keys:/var/lib/lorevault/dp-keys
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
     depends_on:
@@ -165,3 +169,4 @@ volumes:
   postgres-data:
   seq-data:
   ollama-data:
+  api-dp-keys:

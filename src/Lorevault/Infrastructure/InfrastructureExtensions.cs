@@ -1,4 +1,5 @@
 using Lorevault.Infrastructure.Auth;
+using Lorevault.Infrastructure.Aws;
 using Lorevault.Infrastructure.Health;
 using Lorevault.Infrastructure.Logging;
 using Lorevault.Infrastructure.Ollama;
@@ -22,8 +23,10 @@ internal static class InfrastructureExtensions
 
         return services
             .AddKeycloakAuth(configuration)
+            .AddLorevaultDataProtection(configuration)
             .AddLorevaultPersistence(configuration)
             .AddLorevaultOllama(configuration)
+            .AddLorevaultAws(configuration)
             .AddLorevaultHealthChecks()
             .AddWebClientCors(configuration);
     }

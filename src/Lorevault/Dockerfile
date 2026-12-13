@@ -1,6 +1,8 @@
 # Build context: repo root  ->  docker build -f src/Lorevault/Dockerfile .
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
+# Data Protection key ring (compose volume mounts here; a fresh named volume inherits this ownership).
+RUN mkdir -p /var/lib/lorevault/dp-keys && chown $APP_UID /var/lib/lorevault/dp-keys
 USER $APP_UID
 WORKDIR /app
 EXPOSE 8080

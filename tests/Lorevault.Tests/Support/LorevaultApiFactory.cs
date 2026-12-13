@@ -1,3 +1,5 @@
+using System.Net;
+using Amazon.S3;
 using Lorevault.Infrastructure.Ollama;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
@@ -50,12 +52,18 @@ public sealed class LorevaultApiFactory : WebApplicationFactory<Program>, IAsync
         builder.UseSetting("Ollama:BaseUrl", "http://ollama.test/");
         builder.UseSetting("Ollama:ChatModel", ChatModel);
         builder.UseSetting("Ollama:EmbeddingModel", EmbeddingModel);
+        builder.UseSetting("Aws:Region", "eu-north-1");
+        builder.UseSetting("Aws:BucketName", FakeS3.Bucket);
+        builder.UseSetting("Aws:EventsTableName", "lorevault-s3-events");
         builder.UseSetting("Serilog:MinimumLevel:Default", "Warning");
 
         builder.ConfigureTestServices(services =>
         {
             services.AddHttpClient(OllamaExtensions.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => FakeOllamaHandler.WithModels($"{ChatModel}", $"{EmbeddingModel}:latest"));
+
+            // HeadBucket (ready check) succeeds without AWS credentials or network.
+            services.AddSingleton<IAmazonS3>(_ => FakeS3.Create(new StatusHandler(HttpStatusCode.OK)));
 
             // Trust the test signing key directly; no OIDC metadata fetch from Keycloak.
             services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>

@@ -1,4 +1,8 @@
+using Amazon;
+using Amazon.DynamoDBv2;
+using Amazon.S3;
 using Lorevault.Infrastructure.Auth;
+using Lorevault.Infrastructure.Aws;
 using Lorevault.Infrastructure.Ollama;
 using Lorevault.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
@@ -18,6 +22,9 @@ public sealed class OptionsValidationTests
         ["Ollama:BaseUrl"] = "http://ollama:11434",
         ["Ollama:ChatModel"] = "qwen2.5:7b",
         ["Ollama:EmbeddingModel"] = "bge-m3",
+        ["Aws:Region"] = "eu-north-1",
+        ["Aws:BucketName"] = "lorevault-docs",
+        ["Aws:EventsTableName"] = "lorevault-s3-events",
     };
 
     private static ServiceProvider Build(Action<Dictionary<string, string?>>? change = null)
@@ -29,6 +36,7 @@ public sealed class OptionsValidationTests
         return new ServiceCollection()
             .AddKeycloakAuth(configuration)
             .AddLorevaultOllama(configuration)
+            .AddLorevaultAws(configuration)
             .BuildServiceProvider();
     }
 
@@ -110,6 +118,44 @@ public sealed class OptionsValidationTests
         using var provider = Build(s => s[key] = value);
 
         var act = () => provider.GetRequiredService<IOptions<OllamaOptions>>().Value;
+
+        act.Should().Throw<OptionsValidationException>();
+    }
+
+    [Fact]
+    public void Valid_aws_settings_bind()
+    {
+        using var provider = Build();
+
+        var aws = provider.GetRequiredService<IOptions<AwsOptions>>().Value;
+
+        aws.Region.Should().Be("eu-north-1");
+        aws.BucketName.Should().Be("lorevault-docs");
+        aws.EventsTableName.Should().Be("lorevault-s3-events");
+    }
+
+    [Fact]
+    public void Aws_clients_use_the_configured_region_without_contacting_aws()
+    {
+        using var provider = Build();
+
+        provider.GetRequiredService<IAmazonS3>().Config.RegionEndpoint.Should().Be(RegionEndpoint.EUNorth1);
+        provider.GetRequiredService<IAmazonDynamoDB>().Config.RegionEndpoint.Should().Be(RegionEndpoint.EUNorth1);
+    }
+
+    [Theory]
+    [InlineData("Aws:Region", null)]
+    [InlineData("Aws:Region", "Frankfurt")]
+    [InlineData("Aws:BucketName", "")]
+    [InlineData("Aws:BucketName", "Upper_Case")]
+    [InlineData("Aws:BucketName", "ab")]
+    [InlineData("Aws:EventsTableName", null)]
+    [InlineData("Aws:EventsTableName", "bad table")]
+    public void Invalid_aws_setting_fails_validation(string key, string? value)
+    {
+        using var provider = Build(s => s[key] = value);
+
+        var act = () => provider.GetRequiredService<IOptions<AwsOptions>>().Value;
 
         act.Should().Throw<OptionsValidationException>();
     }

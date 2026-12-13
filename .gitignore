@@ -427,6 +427,7 @@ FodyWeavers.xsd
 
 # Lorevault
 infra/
+docs/
 CLAUDE.md
 .env
 !.env.example
