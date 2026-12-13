@@ -61,6 +61,15 @@ namespace Lorevault.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("last_sequencer");
 
+                    b.Property<string>("PendingSequencer")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("pending_sequencer");
+
+                    b.Property<DateTimeOffset?>("PendingSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pending_since");
+
                     b.Property<string>("S3Key")
                         .IsRequired()
                         .HasColumnType("text")

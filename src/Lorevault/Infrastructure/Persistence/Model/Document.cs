@@ -25,6 +25,14 @@ internal sealed class Document
     /// <summary>Reason for <see cref="DocumentStatus.Failed"/> / <see cref="DocumentStatus.Skipped"/>; null otherwise.</summary>
     public string? Error { get; set; }
 
+    /// <summary>
+    /// Sequencer of an event enqueued but not finished yet; the poller does not enqueue it again while the marker is
+    /// fresh (a large document can take longer than one poll interval). Cleared when the event is applied or dropped.
+    /// </summary>
+    public string? PendingSequencer { get; set; }
+
+    public DateTimeOffset? PendingSince { get; set; }
+
     public DateTimeOffset CreatedAt { get; init; }
 
     public DateTimeOffset UpdatedAt { get; set; }

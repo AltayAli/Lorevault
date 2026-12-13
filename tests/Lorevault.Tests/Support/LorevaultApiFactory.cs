@@ -62,6 +62,8 @@ public sealed class LorevaultApiFactory : WebApplicationFactory<Program>, IAsync
         builder.UseSetting("Keycloak:HangfireClientId", HangfireClientId);
         builder.UseSetting("Keycloak:HangfireClientSecret", "test-hangfire-client-secret");
         builder.UseSetting("Hangfire:QueuePollInterval", "00:00:00.200");
+        // No recurring poller / startup reconcile against the fake AWS endpoints; ingestion tests drive jobs directly.
+        builder.UseSetting("Ingestion:ScheduleJobs", "false");
         builder.UseSetting("Serilog:MinimumLevel:Default", "Warning");
 
         builder.ConfigureTestServices(services =>

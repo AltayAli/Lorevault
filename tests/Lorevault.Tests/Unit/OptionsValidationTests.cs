@@ -2,6 +2,7 @@ using Amazon;
 using Amazon.DynamoDBv2;
 using Amazon.S3;
 using Lorevault.Features.Admin.HangfireDashboard;
+using Lorevault.Features.Ingestion;
 using Lorevault.Infrastructure.Auth;
 using Lorevault.Infrastructure.Aws;
 using Lorevault.Infrastructure.Jobs;
@@ -44,6 +45,7 @@ public sealed class OptionsValidationTests
             .AddLorevaultAws(configuration)
             .AddLorevaultHangfire(configuration)
             .AddHangfireDashboardAuth(configuration)
+            .AddIngestion(configuration)
             .BuildServiceProvider();
     }
 
@@ -226,5 +228,46 @@ public sealed class OptionsValidationTests
         var act = () => new ServiceCollection().AddLorevaultPersistence(configuration);
 
         act.Should().Throw<InvalidOperationException>().WithMessage("*ConnectionStrings:Lorevault*");
+    }
+
+    [Fact]
+    public void Valid_ingestion_settings_bind_with_defaults()
+    {
+        using var provider = Build();
+
+        var ingestion = provider.GetRequiredService<IOptions<IngestionOptions>>().Value;
+        var upload = provider.GetRequiredService<IOptions<UploadOptions>>().Value;
+
+        ingestion.PollOverlap.Should().Be(TimeSpan.FromMinutes(5));
+        ingestion.ScheduleJobs.Should().BeTrue();
+        ingestion.ChunkMaxTokens.Should().Be(512);
+        upload.MaxBytes.Should().Be(20 * 1024 * 1024);
+    }
+
+    [Theory]
+    [InlineData("Ingestion:PollOverlap", "02:00:00")]
+    [InlineData("Ingestion:ChunkMaxTokens", "10")]
+    [InlineData("Ingestion:ChunkOverlapTokens", "300")]
+    [InlineData("Ingestion:EmbeddingBatchSize", "0")]
+    [InlineData("Ingestion:MaxExtractedChars", "10")]
+    public void Invalid_ingestion_setting_fails_validation(string key, string value)
+    {
+        using var provider = Build(s => s[key] = value);
+
+        var act = () => provider.GetRequiredService<IOptions<IngestionOptions>>().Value;
+
+        act.Should().Throw<OptionsValidationException>();
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    public void Invalid_upload_limit_fails_validation(string value)
+    {
+        using var provider = Build(s => s["Upload:MaxBytes"] = value);
+
+        var act = () => provider.GetRequiredService<IOptions<UploadOptions>>().Value;
+
+        act.Should().Throw<OptionsValidationException>();
     }
 }

@@ -29,6 +29,7 @@ internal sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
             .HasMaxLength(16)
             .HasConversion(s => ToColumn(s), s => Enum.Parse<DocumentStatus>(s, ignoreCase: true));
         builder.Property(d => d.LastSequencer).HasMaxLength(64);
+        builder.Property(d => d.PendingSequencer).HasMaxLength(64);
         builder.Property(d => d.Error).HasMaxLength(ErrorMaxLength);
         builder.Property(d => d.CreatedAt).HasDefaultValueSql("now()");
         builder.Property(d => d.UpdatedAt).HasDefaultValueSql("now()");
