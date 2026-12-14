@@ -25,6 +25,51 @@ namespace Lorevault.Infrastructure.Persistence.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "vector");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Lorevault.Infrastructure.Persistence.Model.Conversation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("OwnerSub")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("owner_sub");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.HasKey("Id")
+                        .HasName("pk_conversations");
+
+                    b.HasIndex("OwnerSub", "UpdatedAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_conversations_owner_sub_updated_at_id");
+
+                    b.ToTable("conversations", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_conversations_owner_sub", "length(owner_sub) > 0");
+
+                            t.HasCheckConstraint("ck_conversations_title", "length(title) > 0");
+                        });
+                });
+
             modelBuilder.Entity("Lorevault.Infrastructure.Persistence.Model.Document", b =>
                 {
                     b.Property<Guid>("Id")
@@ -191,6 +236,61 @@ namespace Lorevault.Infrastructure.Persistence.Migrations
                     b.ToTable("ingestion_cursor", "app");
                 });
 
+            modelBuilder.Entity("Lorevault.Infrastructure.Persistence.Model.Message", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("integer")
+                        .HasColumnName("ordinal");
+
+                    b.PrimitiveCollection<long[]>("RetrievedChunkIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint[]")
+                        .HasColumnName("retrieved_chunk_ids")
+                        .HasDefaultValueSql("'{}'::bigint[]");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("role");
+
+                    b.HasKey("Id")
+                        .HasName("pk_messages");
+
+                    b.HasIndex("ConversationId", "Ordinal")
+                        .IsUnique()
+                        .HasDatabaseName("ix_messages_conversation_id_ordinal");
+
+                    b.ToTable("messages", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_messages_content", "length(content) > 0");
+
+                            t.HasCheckConstraint("ck_messages_ordinal", "ordinal >= 0");
+
+                            t.HasCheckConstraint("ck_messages_role", "role IN ('user', 'assistant')");
+                        });
+                });
+
             modelBuilder.Entity("Lorevault.Infrastructure.Persistence.Model.DocumentChunk", b =>
                 {
                     b.HasOne("Lorevault.Infrastructure.Persistence.Model.Document", null)
@@ -199,6 +299,21 @@ namespace Lorevault.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_document_chunks_documents_document_id");
+                });
+
+            modelBuilder.Entity("Lorevault.Infrastructure.Persistence.Model.Message", b =>
+                {
+                    b.HasOne("Lorevault.Infrastructure.Persistence.Model.Conversation", null)
+                        .WithMany("Messages")
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_messages_conversations_conversation_id");
+                });
+
+            modelBuilder.Entity("Lorevault.Infrastructure.Persistence.Model.Conversation", b =>
+                {
+                    b.Navigation("Messages");
                 });
 
             modelBuilder.Entity("Lorevault.Infrastructure.Persistence.Model.Document", b =>

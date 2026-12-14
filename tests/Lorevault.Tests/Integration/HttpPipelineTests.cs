@@ -58,6 +58,20 @@ public sealed class HttpPipelineTests(LorevaultApiFactory factory)
     }
 
     [Fact]
+    public async Task Cors_response_exposes_correlation_id_and_retry_after_to_the_spa()
+    {
+        using var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("/health/live", UriKind.Relative));
+        request.Headers.Add("Origin", "http://localhost:4200");
+
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        var exposed = response.Headers.GetValues("Access-Control-Expose-Headers")
+            .SelectMany(value => value.Split(',', StringSplitOptions.TrimEntries));
+        exposed.Should().Contain([CorrelationIdMiddleware.HeaderName, "Retry-After"]);
+    }
+
+    [Fact]
     public async Task Cors_preflight_rejects_unknown_origins()
     {
         var response = await SendPreflightAsync("http://evil.test");

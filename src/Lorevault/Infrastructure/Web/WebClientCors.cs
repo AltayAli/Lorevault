@@ -22,7 +22,8 @@ internal static class WebClientCors
                 .WithOrigins(webClient.Value.AllowedOrigins)
                 .WithMethods("GET", "POST", "PUT", "DELETE")
                 .WithHeaders("Authorization", "Content-Type", CorrelationIdMiddleware.HeaderName)
-                .WithExposedHeaders(CorrelationIdMiddleware.HeaderName)
+                // Retry-After: the SPA shows when a rate-limited (429) question can be sent again.
+                .WithExposedHeaders(CorrelationIdMiddleware.HeaderName, "Retry-After")
                 .SetPreflightMaxAge(TimeSpan.FromMinutes(10))));
 
         return services;

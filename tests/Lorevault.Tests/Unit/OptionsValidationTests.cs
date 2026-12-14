@@ -2,6 +2,7 @@ using Amazon;
 using Amazon.DynamoDBv2;
 using Amazon.S3;
 using Lorevault.Features.Admin.HangfireDashboard;
+using Lorevault.Features.Chat;
 using Lorevault.Features.Ingestion;
 using Lorevault.Infrastructure.Auth;
 using Lorevault.Infrastructure.Aws;
@@ -46,6 +47,7 @@ public sealed class OptionsValidationTests
             .AddLorevaultHangfire(configuration)
             .AddHangfireDashboardAuth(configuration)
             .AddIngestion(configuration)
+            .AddChat(configuration)
             .BuildServiceProvider();
     }
 
@@ -255,6 +257,33 @@ public sealed class OptionsValidationTests
         using var provider = Build(s => s[key] = value);
 
         var act = () => provider.GetRequiredService<IOptions<IngestionOptions>>().Value;
+
+        act.Should().Throw<OptionsValidationException>();
+    }
+
+    [Fact]
+    public void Valid_chat_settings_bind_with_defaults()
+    {
+        using var provider = Build();
+
+        var chat = provider.GetRequiredService<IOptions<ChatRagOptions>>().Value;
+
+        chat.TopK.Should().Be(5);
+        chat.NumCtx.Should().Be(8192);
+        chat.MaxQuestionChars.Should().Be(2000);
+    }
+
+    [Theory]
+    [InlineData("Chat:TopK", "0")]
+    [InlineData("Chat:MinScore", "1.5")]
+    [InlineData("Chat:NumCtx", "1024")]
+    [InlineData("Chat:MaxAnswerTokens", "5000")]
+    [InlineData("Chat:HistoryMaxMessages", "-1")]
+    public void Invalid_chat_setting_fails_validation(string key, string value)
+    {
+        using var provider = Build(s => s[key] = value);
+
+        var act = () => provider.GetRequiredService<IOptions<ChatRagOptions>>().Value;
 
         act.Should().Throw<OptionsValidationException>();
     }

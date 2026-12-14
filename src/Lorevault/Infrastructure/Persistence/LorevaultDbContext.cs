@@ -14,6 +14,10 @@ internal sealed class LorevaultDbContext(DbContextOptions<LorevaultDbContext> op
 
     public DbSet<IngestionCursor> IngestionCursors => Set<IngestionCursor>();
 
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+
+    public DbSet<Message> Messages => Set<Message>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
